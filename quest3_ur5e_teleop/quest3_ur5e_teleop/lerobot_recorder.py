@@ -229,6 +229,10 @@ class LeRobotRecorder:
         self._episode_frames = 0
         self._total_frames = 0
         self._saved_episodes = 0
+        self._discarded_episodes = 0
+        self._capture_session_active = False
+        self._last_completed_episode_number = 0
+        self._last_episode_result = ""
         self._episode_outcome = "unmarked"
         self._last_error = ""
         self.camera.start()
@@ -253,6 +257,12 @@ class LeRobotRecorder:
                 "episode_frames": self._episode_frames,
                 "total_frames": self._total_frames,
                 "saved_episodes": self._saved_episodes,
+                "discarded_episodes": self._discarded_episodes,
+                "capture_session_active": self._capture_session_active,
+                "current_episode_index": self._current_episode_index(),
+                "current_episode_number": self._current_episode_index() + 1,
+                "last_completed_episode_number": self._last_completed_episode_number,
+                "last_episode_result": self._last_episode_result,
                 "episode_outcome": self._episode_outcome,
                 "last_error": self._last_error,
                 "video_files": self._video_file_count(),
@@ -288,6 +298,10 @@ class LeRobotRecorder:
             self._repo_id = repo_id
             self._prompt = prompt
             self._recording = False
+            self._capture_session_active = False
+            self._discarded_episodes = 0
+            self._last_completed_episode_number = 0
+            self._last_episode_result = ""
             self._episode_frames = 0
             self._episode_outcome = "unmarked"
             self._last_error = ""
@@ -309,6 +323,10 @@ class LeRobotRecorder:
             self._repo_id = repo_id
             self._prompt = prompt
             self._recording = False
+            self._capture_session_active = False
+            self._discarded_episodes = 0
+            self._last_completed_episode_number = 0
+            self._last_episode_result = ""
             self._episode_frames = 0
             self._episode_outcome = "unmarked"
             self._last_error = ""
@@ -335,8 +353,10 @@ class LeRobotRecorder:
                     self._write_manifest()
             self._prompt = prompt
             self._recording = True
+            self._capture_session_active = True
             self._episode_frames = 0
             self._episode_outcome = "unmarked"
+            self._last_episode_result = ""
             self._last_sample_time = 0.0
             self._last_error = ""
             return self.status()
@@ -346,6 +366,7 @@ class LeRobotRecorder:
             if self._episode_frames > 0:
                 self._save_current_episode_locked()
             self._recording = False
+            self._capture_session_active = False
             self._episode_frames = 0
             return self.status()
 
@@ -354,6 +375,9 @@ class LeRobotRecorder:
             self._recording = False
             self._clear_lerobot_episode_buffer()
             self._episode_frames = 0
+            self._discarded_episodes += 1
+            self._last_completed_episode_number = self._current_episode_index()
+            self._last_episode_result = "discarded"
             self._episode_outcome = "discarded"
             self._last_error = ""
             return self.status()
@@ -413,6 +437,8 @@ class LeRobotRecorder:
         else:
             self._write_episode_metadata()
             self._saved_episodes += 1
+        self._last_completed_episode_number = self._saved_episodes + self._discarded_episodes
+        self._last_episode_result = "saved"
         self._episode_frames = 0
         self._episode_outcome = "unmarked"
         self._last_error = ""
@@ -820,6 +846,9 @@ class LeRobotRecorder:
             return
         self._saved_episodes = int(getattr(meta, "total_episodes", self._saved_episodes))
         self._total_frames = int(getattr(meta, "total_frames", self._total_frames))
+
+    def _current_episode_index(self) -> int:
+        return self._saved_episodes + self._discarded_episodes
 
     def _validate_official_video_dataset(self) -> None:
         dataset_dir = self._dataset_dir()

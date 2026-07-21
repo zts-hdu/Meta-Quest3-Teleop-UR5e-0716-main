@@ -66,11 +66,12 @@
         <label for="repoId">Repo ID</label>
         <input id="repoId" type="text" value="local/quest3_ur5e" autocomplete="off">
       </div>
-      <label for="readyActionUrl">Ready 动作 URL</label>
-      <input id="readyActionUrl" type="text" placeholder="可选，例如 http://127.0.0.1:5000/ready" autocomplete="off">
+      <label for="readyActionUrl">Ready 位姿</label>
+      <input id="readyActionUrl" type="text" placeholder="内部 joint ready；旧外部 URL 可留空" autocomplete="off">
       <div class="capture-actions">
         <button id="createDatasetButton">创建数据集</button>
         <button id="loadDatasetButton">加载数据集</button>
+        <button id="loadReadyButton" class="safe">装载</button>
         <button id="readyPoseButton">Move Ready</button>
         <button id="startCaptureButton" class="accent">启动采集</button>
         <button id="saveEpisodeButton" class="safe">保存</button>
@@ -133,6 +134,6 @@
     <p id="hudHint">A Ready · B 开始 · Grip 遥操 · Trigger 夹爪</p>
   </section>
   <canvas id="xrCanvas"></canvas>
-  <script src="/app.js?v=20260715-capture-hud" defer></script>
+  <script src="/app.js?v=20260717-ready-episode-flow" defer></script>
 </body>
 </html>

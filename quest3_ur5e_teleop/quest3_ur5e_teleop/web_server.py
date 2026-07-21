@@ -16,6 +16,7 @@ from aiohttp import ClientSession, WSMsgType, web
 
 PacketCallback = Callable[[str, Any], Dict[str, Any]]
 DisconnectCallback = Callable[[str], None]
+ReadyCallback = Callable[[Dict[str, Any]], Dict[str, Any]]
 
 
 class WebServer:
@@ -29,6 +30,8 @@ class WebServer:
         packet_callback: PacketCallback,
         disconnect_callback: DisconnectCallback,
         recorder: Optional[Any] = None,
+        ready_callback: Optional[ReadyCallback] = None,
+        load_ready_callback: Optional[ReadyCallback] = None,
         certfile: str = "",
         keyfile: str = "",
     ) -> None:
@@ -39,6 +42,8 @@ class WebServer:
         self.packet_callback = packet_callback
         self.disconnect_callback = disconnect_callback
         self.recorder = recorder
+        self.ready_callback = ready_callback
+        self.load_ready_callback = load_ready_callback
         self.certfile = certfile
         self.keyfile = keyfile
         self._thread: Optional[threading.Thread] = None
@@ -102,6 +107,7 @@ class WebServer:
         app.router.add_get("/api/lerobot/status", self._lerobot_status)
         app.router.add_post("/api/lerobot/{action}", self._lerobot_action)
         app.router.add_post("/api/ready", self._ready_action)
+        app.router.add_post("/api/ready/load", self._ready_load_action)
         app.router.add_get("/ws", self._websocket)
         self._runner = web.AppRunner(app, access_log=None)
         await self._runner.setup()
@@ -198,6 +204,14 @@ class WebServer:
                 payload = {}
         except Exception:
             payload = {}
+        if self.ready_callback is not None:
+            try:
+                result = await asyncio.to_thread(self.ready_callback, payload)
+                return web.json_response({"ok": True, **result})
+            except Exception as error:
+                return web.json_response(
+                    {"ok": False, "error": str(error)}, status=500
+                )
         url = str(payload.get("url") or "").strip()
         if not url:
             return web.json_response(
@@ -225,6 +239,25 @@ class WebServer:
         except Exception as error:
             return web.json_response(
                 {"ok": False, "error": str(error), "url": url}, status=502
+            )
+
+    async def _ready_load_action(self, request: web.Request) -> web.Response:
+        if self.load_ready_callback is None:
+            return web.json_response(
+                {"ok": False, "error": "ready loader disabled"}, status=404
+            )
+        try:
+            payload = await request.json()
+            if not isinstance(payload, dict):
+                payload = {}
+        except Exception:
+            payload = {}
+        try:
+            result = await asyncio.to_thread(self.load_ready_callback, payload)
+            return web.json_response({"ok": True, **result})
+        except Exception as error:
+            return web.json_response(
+                {"ok": False, "error": str(error)}, status=500
             )
 
     async def _websocket(self, request: web.Request) -> web.WebSocketResponse:

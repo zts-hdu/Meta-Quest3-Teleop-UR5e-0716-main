@@ -209,6 +209,23 @@ def test_motion_is_mapped_and_clamped():
     assert math.sqrt(sum(v * v for v in result.linear)) <= 0.08
 
 
+def test_incremental_pose_mode_leaves_twist_to_bridge_feedback():
+    controller = TeleopController(
+        TeleopConfig(control_mode="incremental_pose", smoothing=1.0)
+    )
+    first = controller.process(packet(), 10.0)
+    second = controller.process(
+        packet(seq=2, position=(0.10, 1.0, -0.5)), 10.02
+    )
+
+    assert first.reason == "anchored"
+    assert not first.enabled
+    assert second.reason == "controller"
+    assert second.enabled
+    assert second.linear == pytest.approx((0.0, 0.0, 0.0))
+    assert second.angular == pytest.approx((0.0, 0.0, 0.0))
+
+
 def test_pose_delta_linear_feedforward_reduces_fast_motion_lag():
     controller = TeleopController(
         TeleopConfig(

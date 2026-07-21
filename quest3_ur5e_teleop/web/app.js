@@ -31,6 +31,7 @@ const ui = {
   readyActionUrl: $("readyActionUrl"),
   createDataset: $("createDatasetButton"),
   loadDataset: $("loadDatasetButton"),
+  loadReady: $("loadReadyButton"),
   readyPose: $("readyPoseButton"),
   startCapture: $("startCaptureButton"),
   saveEpisode: $("saveEpisodeButton"),
@@ -330,7 +331,33 @@ function renderLerobotStatus(status) {
   if (!status) return;
   latestLerobotStatus = status;
   const backend = status.backend || "unknown";
-  ui.lerobotState.textContent = status.recording ? "采集中" : backend;
+  const sessionActive = Boolean(status.capture_session_active);
+  const currentEpisodeNumber = status.current_episode_number || (
+    (status.saved_episodes || 0) + (status.discarded_episodes || 0) + 1
+  );
+  const completedEpisodeNumber = status.last_completed_episode_number || 0;
+  const lastResult = status.last_episode_result || "";
+  const displayEpisodeNumber = status.recording
+    ? currentEpisodeNumber
+    : sessionActive && completedEpisodeNumber
+      ? completedEpisodeNumber
+      : currentEpisodeNumber;
+  const displayEpisodeState = status.recording
+    ? "采集中"
+    : sessionActive && lastResult === "saved"
+      ? "已保存"
+      : sessionActive && lastResult === "discarded"
+        ? "已丢弃"
+        : sessionActive
+          ? "待采集"
+          : "";
+  const savedEpisodes = status.saved_episodes || 0;
+  const discardedEpisodes = status.discarded_episodes || 0;
+  ui.lerobotState.textContent = status.recording
+    ? `第 ${displayEpisodeNumber} 条采集中`
+    : sessionActive
+      ? `第 ${displayEpisodeNumber} 条${displayEpisodeState}`
+      : backend;
   ui.cameraState.textContent = status.camera_available
     ? `相机 ${status.camera_source || "online"}`
     : `相机等待 ${status.camera_error || ""}`.trim();
@@ -344,8 +371,10 @@ function renderLerobotStatus(status) {
     `repo: ${status.repo_id || "-"}\n` +
     `root: ${status.root || "-"}\n` +
     `path: ${status.dataset_path || "-"}\n` +
-    `recording: ${Boolean(status.recording)}  frames: ${status.episode_frames || 0}\n` +
-    `episodes: ${status.saved_episodes || 0}  outcome: ${status.episode_outcome || "unmarked"}\n` +
+    `session: ${sessionActive ? "active" : "ended"}  recording: ${Boolean(status.recording)}\n` +
+    `display_episode: #${displayEpisodeNumber} ${displayEpisodeState || "-"}  frames: ${status.episode_frames || 0}\n` +
+    `next_episode: #${currentEpisodeNumber}  saved: ${savedEpisodes}  discarded: ${discardedEpisodes}\n` +
+    `outcome: ${status.episode_outcome || "unmarked"}  last: ${lastResult || "-"}\n` +
     `videos: ${status.video_files || 0} mp4  image_cache: ${status.image_cache_files || 0}\n` +
     `camera: ${status.camera_available ? "online" : "waiting"} ${status.camera_source || ""}\n` +
     `robot_state: ${status.robot_state_ready ? "online" : "waiting"} ` +
@@ -353,14 +382,28 @@ function renderLerobotStatus(status) {
     `export: ${status.export_path || "-"}\n` +
     `last_error: ${status.last_error || status.error || "-"}`;
   ui.hudCaptureState.textContent = status.recording
-    ? "采集中"
-    : `已保存 ${status.saved_episodes || 0}`;
+    ? `第 ${displayEpisodeNumber} 条采集中`
+    : sessionActive
+      ? `第 ${displayEpisodeNumber} 条${displayEpisodeState}`
+      : `已保存 ${savedEpisodes} · 已丢弃 ${discardedEpisodes}`;
   ui.hudFrameState.textContent =
-    `${status.episode_frames || 0} frames · ${status.video_files || 0} mp4 · ` +
+    `E${displayEpisodeNumber} · ${status.episode_frames || 0} frames · ${status.video_files || 0} mp4 · ` +
     `${status.robot_state_ready ? "UR state" : "等UR状态"}`;
   ui.hudHint.textContent = status.recording
-    ? "Grip 遥操 · Trigger 夹爪 · 保存/丢弃后再下一条"
-    : "A Ready · B 开始 · 标定可选 · Grip/Trigger 正常";
+    ? "B 保存当前条 · A 回 Ready · Grip 遥操 · Trigger 夹爪"
+    : sessionActive
+      ? "A 回 Ready · B 直接录下一条 · 结束后开始按钮恢复"
+      : "A Ready · B/开始 开启首条采集 · 标定可选";
+  ui.startCapture.disabled = sessionActive;
+  ui.hudStart.disabled = sessionActive;
+  ui.startCapture.classList.toggle("safe", !sessionActive);
+  ui.startCapture.classList.toggle("accent", false);
+  ui.hudStart.classList.toggle("safe", !sessionActive);
+  ui.hudStart.classList.toggle("accent", false);
+  ui.nextEpisode.disabled = !status.dataset_loaded;
+  ui.hudNext.disabled = !status.dataset_loaded;
+  ui.stopCapture.disabled = !sessionActive;
+  ui.hudStop.disabled = !sessionActive;
 }
 
 async function lerobotRequest(action, payload = lerobotPayload()) {
@@ -395,14 +438,20 @@ async function refreshLerobotStatus() {
     const response = await fetch("/api/lerobot/status", { cache: "no-store" });
     const data = await response.json();
     renderLerobotStatus(data);
+    return data;
   } catch (_) {
     ui.lerobotState.textContent = "离线";
+    return null;
   }
 }
 
 async function startCapture(source = "UI") {
+  if (latestLerobotStatus && latestLerobotStatus.capture_session_active) {
+    setMessage(`${source}: 采集会话已开始，请用“下一条”继续。`, true);
+    return null;
+  }
   const data = await lerobotRequest("start");
-  if (data) appendLog(`${source}: start episode`, "CAP");
+  if (data) appendLog(`${source}: start episode #${data.current_episode_number || 1}`, "CAP");
   return data;
 }
 
@@ -418,14 +467,34 @@ async function saveEpisode(source = "UI") {
 
 async function discardEpisode(source = "UI") {
   const data = await lerobotRequest("discard", {});
-  if (data) appendLog(`${source}: discard episode`, "CAP");
+  if (data) appendLog(`${source}: discard episode; discarded=${data.discarded_episodes || 0}`, "CAP");
   return data;
 }
 
 async function saveAndNextEpisode(source = "UI") {
-  const saved = await saveEpisode(source);
-  if (!saved) return null;
-  return startCapture(`${source}: next`);
+  let status = latestLerobotStatus || await refreshLerobotStatus();
+  if (status && (status.recording || (status.episode_frames || 0) > 0)) {
+    const saved = await saveEpisode(source);
+    if (!saved) return null;
+  }
+  status = await lerobotRequest("start");
+  if (status) {
+    appendLog(`${source}: next episode #${status.current_episode_number || "-"}`, "CAP");
+  }
+  return status;
+}
+
+async function captureButtonFlow(source = "UI") {
+  const status = latestLerobotStatus || await refreshLerobotStatus();
+  if (status && status.recording) {
+    return saveEpisode(source);
+  }
+  if (status && status.capture_session_active) {
+    const data = await lerobotRequest("start");
+    if (data) appendLog(`${source}: start episode #${data.current_episode_number || "-"}`, "CAP");
+    return data;
+  }
+  return startCapture(source);
 }
 
 async function stopCapture(source = "UI") {
@@ -434,19 +503,39 @@ async function stopCapture(source = "UI") {
   return data;
 }
 
-async function triggerReady(source = "UI") {
-  const url = ui.readyActionUrl.value.trim();
-  if (!url) {
-    setMessage(`${source}: Ready 动作 URL 未配置；未发送机械臂运动命令。`, true);
+async function loadReadyFromCurrentState(source = "UI") {
+  try {
+    const response = await fetch("/api/ready/load", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    const data = await response.json();
+    if (!response.ok || data.ok === false) {
+      setMessage(`${source}: 装载 Ready 失败 ${data.error || ""}`, true);
+      return null;
+    }
+    setMessage(`${source}: Ready 已装载 ${data.ready_path || ""}`);
+    appendLog(`${source}: load ready ${data.ready_path || ""}`, "READY");
+    return data;
+  } catch (error) {
+    setMessage(`${source}: 装载 Ready 请求失败：${error.message}`, true);
     return null;
   }
+}
+
+async function triggerReady(source = "UI") {
+  const url = ui.readyActionUrl.value.trim();
   if (performance.now() - lastReadyAt < 800) return null;
   lastReadyAt = performance.now();
   try {
     const response = await fetch("/api/ready", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ url }),
+      body: JSON.stringify({
+        url,
+        pose: latestCalibrationPose ? latestCalibrationPose.pose : null,
+      }),
     });
     const data = await response.json();
     if (!response.ok || data.ok === false) {
@@ -456,7 +545,11 @@ async function triggerReady(source = "UI") {
       );
       return null;
     }
-    setMessage(`${source}: Ready OK ${data.url}`);
+    setMessage(
+      `${source}: Move Ready OK ${data.ready_path || data.url || ""}` +
+      `${data.rotation_calibrated ? " · rotation calibrated" : ""}`
+    );
+    appendLog(`${source}: move ready ${data.ready_path || data.url || ""}`, "READY");
     return data;
   } catch (error) {
     setMessage(`${source}: Ready 请求失败：${error.message}`, true);
@@ -466,8 +559,9 @@ async function triggerReady(source = "UI") {
 
 ui.createDataset.addEventListener("click", () => lerobotRequest("create"));
 ui.loadDataset.addEventListener("click", () => lerobotRequest("load"));
+ui.loadReady.addEventListener("click", () => loadReadyFromCurrentState("主页"));
 ui.readyPose.addEventListener("click", () => triggerReady("主页"));
-ui.startCapture.addEventListener("click", () => startCapture("主页"));
+ui.startCapture.addEventListener("click", () => captureButtonFlow("主页"));
 ui.saveEpisode.addEventListener("click", () => saveEpisode("主页"));
 ui.discardEpisode.addEventListener("click", () => discardEpisode("主页"));
 ui.nextEpisode.addEventListener("click", () => saveAndNextEpisode("主页"));
@@ -482,7 +576,7 @@ ui.exportDataset.addEventListener("click", () => lerobotRequest("export", {}));
 ui.hudReady.addEventListener("click", () => triggerReady("HUD"));
 ui.hudArm.addEventListener("click", () => setArmed(!armed, "HUD"));
 ui.hudCalibrate.addEventListener("click", () => captureBaseCalibrationPoint("HUD 标定"));
-ui.hudStart.addEventListener("click", () => startCapture("HUD"));
+ui.hudStart.addEventListener("click", () => captureButtonFlow("HUD"));
 ui.hudSave.addEventListener("click", () => saveEpisode("HUD"));
 ui.hudDiscard.addEventListener("click", () => discardEpisode("HUD"));
 ui.hudNext.addEventListener("click", () => saveAndNextEpisode("HUD"));
@@ -854,9 +948,9 @@ function handleVrButtons(source, gamepad) {
   lastVrButtonsByHand.set(key, current);
 
   // Quest Touch 常见映射：A/X=primary, B/Y=secondary, 摇杆按下=thumbstick。
-  // 采集模式优先减少认知负担：A Ready，B 开始采集；安全急停保留在 HUD。
+  // 采集模式优先减少认知负担：A Ready，B 开始/保存/下一条；安全急停保留在 HUD。
   if (secondaryDown) {
-    startCapture("VR B/Y");
+    captureButtonFlow("VR B/Y");
     return;
   }
   if (thumbstickDown) {

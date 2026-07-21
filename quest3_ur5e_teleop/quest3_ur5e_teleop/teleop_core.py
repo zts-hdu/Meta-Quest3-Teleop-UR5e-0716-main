@@ -295,6 +295,11 @@ class TeleopController:
                 return self.stop("watchdog")
         return self._command
 
+    def override_command(self, command: TwistCommand) -> TwistCommand:
+        """Replace the current command with a bridge-computed command."""
+        self._command = command
+        return self._command
+
     def process(self, packet: Any, now: float) -> TwistCommand:
         """Validate and process one decoded JSON packet."""
         if not isinstance(packet, Mapping):
@@ -442,6 +447,12 @@ class TeleopController:
             self._command = TwistCommand(reason="reanchored")
             return self._command
 
+        if self.config.control_mode == "incremental_pose":
+            self._set_sample(position, orientation, sample_time)
+            self._command = TwistCommand(
+                (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), True, "controller"
+            )
+            return self._command
         if self.config.control_mode == "velocity":
             web_linear = tuple(
                 (current - previous) / dt
@@ -478,7 +489,9 @@ class TeleopController:
             )
             self._set_sample(position, orientation, sample_time)
         else:
-            raise PacketError("control_mode must be 'pose_delta' or 'velocity'")
+            raise PacketError(
+                "control_mode must be 'incremental_pose', 'pose_delta' or 'velocity'"
+            )
 
         linear = tuple(
             value * self.config.linear_scale * gain

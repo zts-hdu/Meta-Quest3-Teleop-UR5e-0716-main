@@ -16,6 +16,7 @@ setup(
         ("share/" + package_name, ["package.xml", "README.md"]),
         ("share/" + package_name + "/launch", glob("launch/*.launch.py")),
         ("share/" + package_name + "/config", glob("config/*.yaml")),
+        ("share/" + package_name + "/srdf", glob("srdf/*.xacro")),
         ("share/" + package_name + "/web", glob("web/*")),
         ("share/" + package_name + "/tools", glob("tools/*")),
     ],

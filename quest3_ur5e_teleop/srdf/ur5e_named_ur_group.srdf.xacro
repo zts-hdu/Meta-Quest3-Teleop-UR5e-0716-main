@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<robot xmlns:xacro="http://wiki.ros.org/xacro" name="$(arg robot_name)">
+  <xacro:arg name="robot_name" default="ur5e"/>
+  <xacro:arg name="group_name_base" default="ur"/>
+  <xacro:arg name="prefix" default=""/>
+
+  <xacro:include filename="$(find ur_moveit_config)/srdf/ur_macro.srdf.xacro"/>
+
+  <!--
+    Keep the robot model name aligned with ur_robot_driver (ur5e) while preserving
+    the standard MoveIt group name expected by ur_servo.yaml: ur_manipulator.
+  -->
+  <xacro:ur_srdf name="$(arg group_name_base)" prefix="$(arg prefix)"/>
+</robot>

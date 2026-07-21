@@ -6,24 +6,44 @@ quest3_ur5e_teleop:
     keyfile: ""
     command_topic: "/servo_node/delta_twist_cmds"
     frame_id: "base_link"
+    tcp_frame: "tool0"
     hand: "right"
-    control_mode: "velocity"
+    control_mode: "incremental_pose"
     deadman_button: "squeeze"
     publish_rate: 100.0
     watchdog_timeout: 0.2
     trigger_threshold: 0.5
-    max_linear_speed: 0.8
-    max_angular_speed: 1.5
-    linear_scale: 3.0
-    angular_scale: 2.5
+    max_linear_speed: 20.0
+    max_angular_speed: 20.0
+    linear_scale: 8.0
+    angular_scale: 5.0
     rotation_enabled: true
     base_yaw_offset: 0.0
     use_client_timestamps: true
-    smoothing: 0.9
+    smoothing: 0.95
     linear_velocity_feedforward: 0.0
     angular_velocity_feedforward: 0.0
-    linear_deadband: 0.015
-    angular_deadband: 0.03
+    linear_deadband: 0.0003
+    angular_deadband: 0.001
+    pose_linear_gain: 18
+    pose_angular_gain: 26
+    pose_linear_smoothing: 0.08
+    pose_angular_smoothing: 0.08
+    pose_linear_feedforward: 2.4
+    pose_linear_feedforward_smoothing: 0.35
+    pose_linear_error_limit: 0.0
+    pose_linear_settle_error: 0.002
+    pose_linear_settle_time: 0.12
+    pose_max_linear_accel: 3.0
+    pose_max_angular_accel: 8.0
+    pose_angular_feedforward: 2.8
+    pose_rotation_mapping: "base_rotvec"
+    incremental_position_scale: 5.0
+    incremental_rotation_scale: 1.0
+    hand_stationary_linear_epsilon: 0.00035
+    hand_stationary_angular_epsilon: 0.001
+    hand_stationary_hold_time: 0.04
+    tf_lookup_timeout: 0.03
     gripper_enabled: false
     gripper_protocol: "robotiq_2f"
     gripper_port: "/dev/ttyUSB0"
@@ -48,6 +68,18 @@ quest3_ur5e_teleop:
     lerobot_robot_type: "ur5e_quest3_webxr"
     lerobot_require_official: true
     joint_state_topic: "/joint_states"
+    ready_state_file: "/home/robot/.quest3_ur5e_teleop/ready_joint_state.json"
+    ready_trajectory_action: "/scaled_joint_trajectory_controller/follow_joint_trajectory"
+    ready_motion_duration: 3.0
+    ready_start_delay: 0.2
+    ready_goal_time_tolerance: 1.0
+    ready_switch_controllers: true
+    ready_restore_controllers: true
+    ready_activate_controllers:
+      - "scaled_joint_trajectory_controller"
+    ready_deactivate_controllers:
+      - "forward_position_controller"
+    controller_manager_switch_service: "/controller_manager/switch_controller"
     robot_joint_names:
       - "shoulder_pan_joint"
       - "shoulder_lift_joint"
